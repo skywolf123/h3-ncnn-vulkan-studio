@@ -63,6 +63,8 @@ python dashboard/server.py --port 8790 --root <生成器目录>
 uv run --python 3.13 python dashboard/server.py --port 8790 --root E:\AI-VideoGen\H3\app\h3-ncnn-vulkan-20261127-windows
 ```
 
+Windows 启动器 `H3-Studio.exe`（C#，无依赖）会启动服务、驻留托盘图标并写 `logs/panel.log`，源码在 `build/H3-Studio.cs`。
+
 ## 测试
 
 ```bash

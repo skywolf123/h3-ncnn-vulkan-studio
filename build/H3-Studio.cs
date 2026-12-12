@@ -1,4 +1,4 @@
-// H3-Panel.exe: загрузчик панели h3-dashboard. Работает в трее без окна консоли.
+// H3-Studio.exe: загрузчик панели h3-ncnn-vulkan-studio. Работает в трее без окна консоли.
 // Иконка анимированная (4 кадра пульса, смена раз в секунду), кадры зашиты ресурсами.
 // Вывод сервера, коды выхода и события пишутся в logs\panel.log.
 // Меню иконки: Открыть дашборд, Открыть лог, Перезапустить сервер, Выход.
@@ -36,7 +36,7 @@ class H3Panel
         string vkIcd = @"C:\Windows\System32\DriverStore\FileRepository\nvgridsw.inf_amd64_bb319b176a38f4be\n-vk64.json";
         while (!stopping)
         {
-            Log("=== H3-Panel.exe: запуск сервера " + DateTime.Now);
+            Log("=== H3-Studio.exe: запуск сервера " + DateTime.Now);
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = python;
             psi.Arguments = "server.py --port 8790 --root \"" + root + "\"";
@@ -72,7 +72,7 @@ class H3Panel
             Log("=== сервер завершился, код=" + exit + " " + DateTime.Now + ". Перезапуск через 5 с.");
             for (int i = 0; i < 50 && !stopping; i++) Thread.Sleep(100);
         }
-        Log("=== H3-Panel.exe: остановка по команде " + DateTime.Now);
+        Log("=== H3-Studio.exe: остановка по команде " + DateTime.Now);
     }
 
     [STAThread]
@@ -99,7 +99,7 @@ class H3Panel
         NotifyIcon tray = new NotifyIcon();
         tray.Icon = frames[0] != null ? frames[0] : SystemIcons.Application;
         tray.Visible = true;
-        tray.Text = "H3-Panel: сервер генерации на :8790";
+        tray.Text = "H3 Studio: сервер генерации на :8790";
 
         ContextMenuStrip menu = new ContextMenuStrip();
         ToolStripMenuItem miDash = new ToolStripMenuItem("Открыть дашборд");
