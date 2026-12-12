@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-h3-dashboard server.py — 控制 h3-ncnn-vulkan 的 HTTP 桥。
+h3-ncnn-vulkan-studio server.py — 控制 h3-ncnn-vulkan 的 HTTP 桥。
 
 仅用标准库：http.server、ThreadingHTTPServer、subprocess、threading、json、pathlib。
 
@@ -65,13 +65,95 @@ DEFAULT_SETTINGS = {
     "lora": {"file": None, "strength": 0.8, "preset": None},
     "refine_strength": 0.45,
     "out_name": "",
+    "lang": "zh",
 }
 
 # settings.set 允许的键
 ALLOWED_SETTINGS_KEYS = {
     "gpu", "mode", "canvas", "frames", "steps", "seed", "rough_mode",
     "vram_budget_mb", "ram_budget_mb", "out_name", "refine_strength", "lora",
+    "lang",
 }
+
+# 服务端文案（界面语言由 settings.lang 决定）
+SERVER_MSG = {
+    "field.description": {"zh": "场景描述", "en": "Description", "ru": "Описание сцены"},
+    "field.soundscape": {"zh": "音效", "en": "Soundscape", "ru": "Звуковая сцена"},
+    "field.music": {"zh": "配乐", "en": "Music", "ru": "Музыка"},
+    "val.t2va.desc": {"zh": "模式 t2va：场景描述为空", "en": "Mode t2va: scene description is empty", "ru": "Режим t2va: описание сцены пустое"},
+    "val.fl2va.desc": {"zh": "模式 fl2va：场景描述为空", "en": "Mode fl2va: scene description is empty", "ru": "Режим fl2va: описание сцены пустое"},
+    "val.fl2va.first": {"zh": "模式 fl2va：首帧槽位为空", "en": "Mode fl2va: first frame slot is empty", "ru": "Режим fl2va: слот первого кадра пуст"},
+    "val.fl2va.last": {"zh": "模式 fl2va：尾帧槽位为空", "en": "Mode fl2va: last frame slot is empty", "ru": "Режим fl2va: слот последнего кадра пуст"},
+    "val.ref2va.desc": {"zh": "模式 ref2va：场景描述为空", "en": "Mode ref2va: scene description is empty", "ru": "Режим ref2va: описание сцены пустое"},
+    "val.ref2va.img": {"zh": "模式 ref2va：参考图槽位为空", "en": "Mode ref2va: reference image slot is empty", "ru": "Режим ref2va: слот референс-изображения пуст"},
+    "val.refine.video": {"zh": "模式 refine：待增强视频槽位为空", "en": "Mode refine: video slot is empty", "ru": "Режим refine: слот видео пуст"},
+    "val.cjk": {
+        "zh": "{field}含中文：提示词须用英文（中文只能写在 <d>[Chinese]…</d> 语音标记里）",
+        "en": "{field} contains CJK characters: prompts must be English (Chinese is only allowed inside <d>[Chinese]…</d> dialogue markers)",
+        "ru": "{field}: обнаружены иероглифы — промпт должен быть на английском (китайский допустим только внутри маркеров <d>[Chinese]…</d>)",
+    },
+    "val.no_gpu": {"zh": "未找到 GPU——无法生成", "en": "No GPU found — cannot generate", "ru": "GPU не найден — генерация невозможна"},
+    "val.gpu_index": {
+        "zh": "gpu: 索引 {idx} 不在可用设备内（{list}）",
+        "en": "gpu: index {idx} is not among the available devices ({list})",
+        "ru": "gpu: индекс {idx} отсутствует среди доступных устройств ({list})",
+    },
+    "val.canvas_cap": {
+        "zh": "GPU 可用 {free}MB < 8000：画布限制为 768x512",
+        "en": "GPU has {free} MB free (< 8000): canvas limited to 768x512",
+        "ru": "Свободно {free} МБ (< 8000): холст ограничен 768x512",
+    },
+    "val.frames_cap": {
+        "zh": "GPU 可用 {free}MB < 8000：帧数限制为 121",
+        "en": "GPU has {free} MB free (< 8000): frames limited to 121",
+        "ru": "Свободно {free} МБ (< 8000): кадры ограничены 121",
+    },
+    "err.unknown_setting": {"zh": "未知设置项：{key}", "en": "Unknown setting: {key}", "ru": "Неизвестный параметр: {key}"},
+    "err.unknown_prompt_field": {"zh": "未知提示词字段：{field}", "en": "Unknown prompt field: {field}", "ru": "Неизвестное поле промпта: {field}"},
+    "err.template_not_found": {"zh": "找不到模板：{id}", "en": "Template not found: {id}", "ru": "Шаблон не найден: {id}"},
+    "err.preset_not_found": {"zh": "找不到预设：{id}", "en": "Preset not found: {id}", "ru": "Пресет не найден: {id}"},
+    "err.unknown_slot": {"zh": "未知槽位：{slot}", "en": "Unknown slot: {slot}", "ru": "Неизвестный слот: {slot}"},
+    "err.upload_missing": {"zh": "uploads 中没有该文件：{file}", "en": "File not present in uploads: {file}", "ru": "Файла нет в uploads: {file}"},
+    "err.validation_failed": {"zh": "校验未通过", "en": "Validation failed", "ru": "Проверка не пройдена"},
+    "err.job_not_found": {"zh": "找不到任务：{id}", "en": "Job not found: {id}", "ru": "Задача не найдена: {id}"},
+    "err.bad_filename": {"zh": "文件名不合法", "en": "Invalid file name", "ru": "Недопустимое имя файла"},
+    "err.bad_json": {"zh": "JSON 格式错误", "en": "Malformed JSON", "ru": "Ошибка формата JSON"},
+    "err.missing_cmd": {"zh": "缺少 cmd 字段", "en": "Missing cmd field", "ru": "Отсутствует поле cmd"},
+    "err.no_file": {"zh": "没有文件", "en": "No file", "ru": "Нет файла"},
+    "err.advice_log": {
+        "zh": "完整日志：jobs/{id}/gen.log。调小 canvas/frames 后重试。",
+        "en": "Full log: jobs/{id}/gen.log. Retry with a smaller canvas/frames.",
+        "ru": "Полный лог: jobs/{id}/gen.log. Повторите с меньшим canvas/frames.",
+    },
+    "coerce.int": {"zh": "{key}: 需要整数", "en": "{key}: an integer is required", "ru": "{key}: требуется целое число"},
+    "coerce.range": {"zh": "{key}: 超出范围 {lo}..{hi}", "en": "{key}: out of range {lo}..{hi}", "ru": "{key}: вне диапазона {lo}..{hi}"},
+    "coerce.lang": {"zh": "lang: 只支持 zh / en / ru", "en": "lang: only zh / en / ru are supported", "ru": "lang: поддерживаются только zh / en / ru"},
+    "coerce.canvas.shape": {"zh": "canvas: 需要 [宽, 高]", "en": "canvas: expected [width, height]", "ru": "canvas: ожидается [ширина, высота]"},
+    "coerce.canvas.int": {"zh": "canvas: 需要两个整数", "en": "canvas: expected two integers", "ru": "canvas: ожидаются два целых числа"},
+    "coerce.canvas.range": {"zh": "canvas: 超出范围 144..1920 x 144..1088", "en": "canvas: out of range 144..1920 x 144..1088", "ru": "canvas: вне диапазона 144..1920 x 144..1088"},
+    "coerce.canvas.step": {"zh": "canvas: 尺寸必须是 32 的倍数", "en": "canvas: size must be a multiple of 32", "ru": "canvas: размер должен быть кратен 32"},
+    "coerce.mode": {"zh": "mode: 未知模式", "en": "mode: unknown mode", "ru": "mode: неизвестный режим"},
+    "coerce.float": {"zh": "{key}: 需要数字", "en": "{key}: a number is required", "ru": "{key}: требуется число"},
+    "coerce.float.range": {"zh": "{key}: 超出范围 {lo}..{hi}", "en": "{key}: out of range {lo}..{hi}", "ru": "{key}: вне диапазона {lo}..{hi}"},
+    "coerce.out_name": {
+        "zh": "out_name: 只能包含字母、数字、. _ -；不能有 / 且不能以点开头",
+        "en": "out_name: letters, digits, . _ - only; no / and must not start with a dot",
+        "ru": "out_name: только буквы, цифры, . _ -; без / и не начинать с точки",
+    },
+    "coerce.lora.object": {"zh": "lora: 需要对象", "en": "lora: expected an object", "ru": "lora: ожидается объект"},
+    "coerce.lora.file_chars": {"zh": "lora.file: 含有不允许的字符", "en": "lora.file: contains disallowed characters", "ru": "lora.file: недопустимые символы"},
+    "coerce.lora.preset_chars": {"zh": "lora.preset: 含有不允许的字符", "en": "lora.preset: contains disallowed characters", "ru": "lora.preset: недопустимые символы"},
+}
+
+
+def msg(lang: str, key: str, **kw) -> str:
+    entry = SERVER_MSG.get(key)
+    if not entry:
+        return key
+    text = entry.get(lang) or entry.get("zh") or key
+    for name, value in kw.items():
+        text = text.replace("{" + name + "}", str(value))
+    return text
 
 # 模板（内置默认值，会被 web/prompts.json 覆盖）
 DEFAULT_TEMPLATES = [
@@ -79,6 +161,7 @@ DEFAULT_TEMPLATES = [
         "id": "t2va-teapot",
         "mode": "t2va",
         "label_zh": "茶壶（文生视频）",
+"label_en": "Teapot (text to video)",
         "label_ru": "Чайник (t2va)",
         "prompt": {
             "description": "A ceramic teapot rotating slowly, studio lighting, 4k",
@@ -90,6 +173,7 @@ DEFAULT_TEMPLATES = [
         "id": "t2va-dialog",
         "mode": "t2va",
         "label_zh": "对白台词（文生视频）",
+"label_en": "Dialogue (text to video)",
         "label_ru": "Диалог (t2va)",
         "prompt": {
             "description": "<d>[Chinese] 好耶！</d> character speaking, expressive face",
@@ -101,6 +185,7 @@ DEFAULT_TEMPLATES = [
         "id": "fl2va-victory",
         "mode": "fl2va",
         "label_zh": "胜利手势（首尾帧）",
+"label_en": "Victory pose (first/last frame)",
         "label_ru": "Победа (fl2va)",
         "prompt": {
             "description": "Victory pose, confetti, bright colors",
@@ -112,6 +197,7 @@ DEFAULT_TEMPLATES = [
         "id": "ref2va-xylophone",
         "mode": "ref2va",
         "label_zh": "木琴演奏（多模态参考）",
+"label_en": "Xylophone (multimodal reference)",
         "label_ru": "Ксилофон (ref2va)",
         "prompt": {
             "description": "Playing xylophone, mallets striking bars, close up",
@@ -126,6 +212,7 @@ DEFAULT_PRESETS = [
     {
         "id": "safe-2060",
         "label_zh": "RTX 2060 安全档",
+"label_en": "RTX 2060 safe",
         "label_ru": "Безопасный (RTX 2060)",
         "settings": {
             "canvas": [384, 256],
@@ -137,6 +224,7 @@ DEFAULT_PRESETS = [
     {
         "id": "test-fast",
         "label_zh": "快速测试",
+"label_en": "Quick test",
         "label_ru": "Быстрый тест",
         "settings": {
             "canvas": [384, 256],
@@ -148,6 +236,7 @@ DEFAULT_PRESETS = [
     {
         "id": "quality-1280",
         "label_zh": "高质量 1280",
+"label_en": "High quality 1280",
         "label_ru": "Качество 1280",
         "settings": {
             "canvas": [1280, 736],
@@ -376,8 +465,9 @@ def get_gpus() -> list[dict[str, Any]]:
 # ============================================================
 
 
-def _coerce_setting(key: str, value: Any) -> tuple[bool, Any]:
+def _coerce_setting(key: str, value: Any, lang: str = "zh") -> tuple[bool, Any]:
     """返回 (ok, 值_或_错误文本)。"""
+    tr = lambda k, **kw: msg(lang, k, **kw)
     int_ranges = {
         "gpu": (0, 7),
         "frames": (16, 256),
@@ -392,29 +482,76 @@ def _coerce_setting(key: str, value: Any) -> tuple[bool, Any]:
         try:
             v = int(value)
         except (TypeError, ValueError):
-            return False, f"{key}: 需要整数"
+            return False, tr("coerce.int", key=key)
         lo, hi = int_ranges[key]
         if not lo <= v <= hi:
-            return False, f"{key}: 超出范围 {lo}..{hi}"
+            return False, tr("coerce.range", key=key, lo=lo, hi=hi)
+        return True, v
+
+    if key == "lang":
+        v = str(value or "").strip().lower()
+        if v not in ("zh", "en", "ru"):
+            return False, tr("coerce.lang")
         return True, v
 
     if key == "canvas":
         if not isinstance(value, list) or len(value) != 2:
-            return False, "canvas: 需要 [宽, 高]"
+            return False, tr("coerce.canvas.shape")
         try:
             w, h = int(value[0]), int(value[1])
         except (TypeError, ValueError):
-            return False, "canvas: 需要两个整数"
+            return False, tr("coerce.canvas.int")
         if not (144 <= w <= 1920 and 144 <= h <= 1088):
-            return False, "canvas: 超出范围 144..1920 x 144..1088"
+            return False, tr("coerce.canvas.range")
         if w % 32 or h % 32:
-            return False, "canvas: 尺寸必须是 32 的倍数"
+            return False, tr("coerce.canvas.step")
         return True, [w, h]
 
     if key == "mode":
         if value not in ("t2va", "fl2va", "ref2va", "refine"):
-            return False, "mode: 未知模式"
+            return False, tr("coerce.mode")
         return True, value
+
+    if key == "refine_strength":
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return False, tr("coerce.float", key=key)
+        if not 0.0 <= v <= 1.0:
+            return False, tr("coerce.float.range", key=key, lo=0, hi=1)
+        return True, v
+
+    if key == "out_name":
+        v = str(value or "")
+        if v and (not re.fullmatch(r"[\w.-]+", v, re.UNICODE) or v.startswith(".")):
+            return False, tr("coerce.out_name")
+        return True, v
+
+    if key == "lora":
+        if not isinstance(value, dict):
+            return False, tr("coerce.lora.object")
+        clean: dict[str, Any] = {}
+        if "file" in value:
+            f = value["file"]
+            if f not in (None, "") and not re.fullmatch(r"[A-Za-z0-9._/\\-]+", str(f)):
+                return False, tr("coerce.lora.file_chars")
+            clean["file"] = f
+        if "strength" in value:
+            try:
+                s = float(value["strength"])
+            except (TypeError, ValueError):
+                return False, tr("coerce.float", key="lora.strength")
+            if not 0.0 <= s <= 2.0:
+                return False, tr("coerce.float.range", key="lora.strength", lo=0, hi=2)
+            clean["strength"] = s
+        if "preset" in value:
+            p = value["preset"]
+            if p not in (None, "") and not re.fullmatch(r"[A-Za-z0-9._-]+", str(p)):
+                return False, tr("coerce.lora.preset_chars")
+            clean["preset"] = p
+        return True, clean
+
+    return True, value
 
     if key == "refine_strength":
         try:
@@ -508,7 +645,7 @@ def _diagnose(tail: list[str], job_id: str) -> tuple[str, str]:
             break
     if not err:
         err = "生成器结束但没有明显错误信息"
-    advice = f"完整日志：jobs/{job_id}/gen.log。调小 canvas/frames 后重试。"
+    advice = self._t("err.advice_log", id=job_id)
     for pattern, hint in GEN_ERROR_RULES:
         if re.search(pattern, "\n".join(tail), re.IGNORECASE):
             advice = hint
@@ -594,7 +731,8 @@ class State:
                     {
                         "id": t["id"],
                         "mode": t["mode"],
-                        "label_zh": t.get("label_zh") or t.get("label_ru") or t["id"],
+                        "label_zh": t.get("label_zh") or t.get("label_en") or t["id"],
+                        "label_en": t.get("label_en") or t.get("label_zh") or t["id"],
                         "label_ru": t.get("label_ru", t["id"]),
                     }
                     for t in self.templates
@@ -602,7 +740,8 @@ class State:
                 "presets": [
                     {
                         "id": p["id"],
-                        "label_zh": p.get("label_zh") or p.get("label_ru") or p["id"],
+                        "label_zh": p.get("label_zh") or p.get("label_en") or p["id"],
+                        "label_en": p.get("label_en") or p.get("label_zh") or p["id"],
                         "label_ru": p.get("label_ru", p["id"]),
                     }
                     for p in self.presets
@@ -613,51 +752,52 @@ class State:
                 "last_error": self.last_error,
             }
 
+    def _t(self, key: str, **kw) -> str:
+        return msg(self.settings.get("lang", "zh"), key, **kw)
+
     def _validate(self, gpus: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         errors = []
         mode = self.settings.get("mode", "t2va")
+        tr = lambda key, **kw: msg(self.settings.get("lang", "zh"), key, **kw)
 
         # 按模式校验
         if mode == "t2va":
             if not self.settings["prompt"]["description"].strip():
-                errors.append("模式 t2va：场景描述为空")
+                errors.append(tr("val.t2va.desc"))
         elif mode == "fl2va":
             if not self.settings["prompt"]["description"].strip():
-                errors.append("模式 fl2va：场景描述为空")
+                errors.append(tr("val.fl2va.desc"))
             if not self.inputs["first"]:
-                errors.append("模式 fl2va：首帧槽位为空")
+                errors.append(tr("val.fl2va.first"))
             if not self.inputs["last"]:
-                errors.append("模式 fl2va：尾帧槽位为空")
+                errors.append(tr("val.fl2va.last"))
         elif mode == "ref2va":
             if not self.settings["prompt"]["description"].strip():
-                errors.append("模式 ref2va：场景描述为空")
+                errors.append(tr("val.ref2va.desc"))
             if not self.inputs["ref_image"]:
-                errors.append("模式 ref2va：参考图槽位为空")
+                errors.append(tr("val.ref2va.img"))
         elif mode == "refine" and not self.inputs["refine_video"]:
-            errors.append("模式 refine：待增强视频槽位为空")
+            errors.append(tr("val.refine.video"))
 
         # 提示词语言：引擎的分词器只覆盖英文，<d>…</d> 语音标记之外的中日韩字符
         # 会让条件序列失效，所以在这里提前拦下并说明原因
-        for field, label in (("description", "场景描述"), ("soundscape", "音效"), ("music", "配乐")):
+        for field, label_key in (("description", "field.description"),
+                                 ("soundscape", "field.soundscape"),
+                                 ("music", "field.music")):
             if _cjk_outside_dialogue(self.settings["prompt"].get(field, "") or ""):
-                errors.append(
-                    f"{label}含中文：提示词须用英文（中文只能写在 <d>[Chinese]…</d> 语音标记里）"
-                )
+                errors.append(tr("val.cjk", field=tr(label_key)))
 
         # canvas/frames 受 GPU 显存限制
         gpus = get_gpus() if gpus is None else gpus
         if not gpus:
-            errors.append("未找到 GPU——无法生成")
+            errors.append(tr("val.no_gpu"))
             return {"ok": False, "errors": errors}
         gpu_idx = self.settings.get("gpu", 0)
         # 按 -g 的真实索引查找，而不是列表下标（核显会占用 0 号位）
         gpu = next((g for g in gpus if g.get("index") == gpu_idx), None)
         if gpu is None:
-            errors.append(
-                f"gpu: 索引 {gpu_idx} 不在可用设备内（"
-                + "、".join(f"{g.get('index')}={g.get('name')}" for g in gpus)
-                + "）"
-            )
+            errors.append(tr("val.gpu_index", idx=gpu_idx,
+                             **{"list": ", ".join(f"{g.get('index')}={g.get('name')}" for g in gpus)}))
             gpu = max(gpus, key=lambda g: g.get("rscore", 0))
 
         if gpu is not None:
@@ -666,9 +806,9 @@ class State:
                 canvas = self.settings.get("canvas", [384, 256])
                 frames = self.settings.get("frames", 56)
                 if canvas[0] > 768 or canvas[1] > 512:
-                    errors.append(f"GPU 可用 {free_mb}MB < 8000：画布限制为 768x512")
+                    errors.append(tr("val.canvas_cap", free=free_mb))
                 if frames > 121:
-                    errors.append(f"GPU 可用 {free_mb}MB < 8000：帧数限制为 121")
+                    errors.append(tr("val.frames_cap", free=free_mb))
 
         return {"ok": len(errors) == 0, "errors": errors}
 
@@ -676,8 +816,8 @@ class State:
 
     def cmd_settings_set(self, key: str, value: Any) -> dict[str, Any]:
         if key not in ALLOWED_SETTINGS_KEYS:
-            return {"ok": False, "error": f"未知设置项：{key}"}
-        ok, coerced = _coerce_setting(key, value)
+            return {"ok": False, "error": self._t("err.unknown_setting", key=key)}
+        ok, coerced = _coerce_setting(key, value, self.settings.get("lang", "zh"))
         if not ok:
             return {"ok": False, "error": coerced}
         with self.lock:
@@ -690,7 +830,7 @@ class State:
 
     def cmd_prompt_set(self, field: str, text: str) -> dict[str, Any]:
         if field not in ("description", "soundscape", "music"):
-            return {"ok": False, "error": f"未知提示词字段：{field}"}
+            return {"ok": False, "error": self._t("err.unknown_prompt_field", field=field)}
         with self.lock:
             self.settings["prompt"][field] = text
             self.last_error = None
@@ -700,7 +840,7 @@ class State:
         with self.lock:
             tmpl = next((t for t in self.templates if t["id"] == tid), None)
             if not tmpl:
-                return {"ok": False, "error": f"找不到模板：{tid}"}
+                return {"ok": False, "error": self._t("err.template_not_found", id=tid)}
             self.settings["prompt"] = dict(tmpl.get("prompt", {}))
             self.settings["mode"] = tmpl["mode"]
             self.last_error = None
@@ -710,7 +850,7 @@ class State:
         with self.lock:
             preset = next((p for p in self.presets if p["id"] == pid), None)
             if not preset:
-                return {"ok": False, "error": f"找不到预设：{pid}"}
+                return {"ok": False, "error": self._t("err.preset_not_found", id=pid)}
             for k, v in preset.get("settings", {}).items():
                 if k in self.settings:
                     self.settings[k] = v
@@ -720,11 +860,11 @@ class State:
     def cmd_input_attach(self, slot: str, filename: str) -> dict[str, Any]:
         valid_slots = set(self.inputs.keys())
         if slot not in valid_slots:
-            return {"ok": False, "error": f"未知槽位：{slot}"}
+            return {"ok": False, "error": self._t("err.unknown_slot", slot=slot)}
         # 检查文件确实存在于 uploads/
         up = UPLOADS_DIR / filename
         if not up.exists():
-            return {"ok": False, "error": f"uploads 中没有该文件：{filename}"}
+            return {"ok": False, "error": self._t("err.upload_missing", file=filename)}
         with self.lock:
             self.inputs[slot] = filename
             self.last_error = None
@@ -732,7 +872,7 @@ class State:
 
     def cmd_input_clear(self, slot: str) -> dict[str, Any]:
         if slot not in self.inputs:
-            return {"ok": False, "error": f"未知槽位：{slot}"}
+            return {"ok": False, "error": self._t("err.unknown_slot", slot=slot)}
         with self.lock:
             self.inputs[slot] = None
             self.last_error = None
@@ -745,7 +885,7 @@ class State:
                 self.last_error = "validation failed"
                 return {
                     "ok": False,
-                    "error": "校验未通过",
+                    "error": self._t("err.validation_failed"),
                     "state": self.snapshot(),
                 }
             job_id = f"j{int(time.time() * 1000)}"
@@ -775,7 +915,7 @@ class State:
         with self.lock:
             job = next((j for j in self.queue if j["id"] == jid), None)
             if not job:
-                return {"ok": False, "error": f"找不到任务：{jid}"}
+                return {"ok": False, "error": self._t("err.job_not_found", id=jid)}
             if job["status"] == "running":
                 job["status"] = "cancelling"
                 w = getattr(self, "worker", None)
@@ -798,7 +938,7 @@ class State:
 
     def cmd_gallery_delete(self, name: str) -> dict[str, Any]:
         if not name or "/" in name or "\\" in name or name.startswith("."):
-            return {"ok": False, "error": "文件名不合法"}
+            return {"ok": False, "error": self._t("err.bad_filename")}
         with self.lock:
             # 删除文件
             for sub in ("out", "uploads", "jobs"):
@@ -1156,12 +1296,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
         try:
             data = json.loads(body.decode("utf-8"))
         except Exception:
-            self._send_json({"ok": False, "error": "JSON 格式错误"}, 400)
+            self._send_json({"ok": False, "error": self.state._t("err.bad_json")}, 400)
             return
         cmd = data.get("cmd")
         arg = data.get("arg", {})
         if not cmd:
-            self._send_json({"ok": False, "error": "缺少 cmd 字段"}, 400)
+            self._send_json({"ok": False, "error": self.state._t("err.missing_cmd")}, 400)
             return
         result = self.state.execute_cmd(cmd, arg)
         status = 200 if result.get("ok") else 400
@@ -1173,7 +1313,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(content_length)
         fields, files = parse_multipart(body, content_type)
         if "file" not in files:
-            self._send_json({"ok": False, "error": "没有文件"}, 400)
+            self._send_json({"ok": False, "error": self.state._t("err.no_file")}, 400)
             return
         file_data = files["file"]
         filename = fields.get("filename", f"upload_{uuid.uuid4().hex}")
@@ -1248,7 +1388,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
 def main():
     import argparse
 
-    parser = argparse.ArgumentParser(description="h3-dashboard server")
+    parser = argparse.ArgumentParser(description="h3-ncnn-vulkan-studio server")
     parser.add_argument("--port", type=int, default=8790, help="监听端口")
     parser.add_argument("--host", default="0.0.0.0", help="监听地址")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="根目录")
@@ -1274,7 +1414,7 @@ def main():
     DashboardHandler.root = ROOT
 
     server = ThreadingHTTPServer((args.host, args.port), DashboardHandler)
-    print(f"h3-dashboard 已启动：http://{args.host}:{args.port} (mock={MOCK_MODE})", flush=True)
+    print(f"h3-ncnn-vulkan-studio 已启动：http://{args.host}:{args.port} (mock={MOCK_MODE})", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

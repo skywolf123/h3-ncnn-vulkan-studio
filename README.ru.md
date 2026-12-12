@@ -1,4 +1,4 @@
-# H3-Panel — веб-панель генерации видео H3
+# h3-ncnn-vulkan-studio — веб-панель генерации видео H3
 
 Управляющая веб-панель над [h3-ncnn-vulkan](https://github.com/nihui/h3-ncnn-vulkan).
 Один Python-файл без зависимостей + статический фронт. Панель сканирует GPU,

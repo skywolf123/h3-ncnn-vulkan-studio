@@ -400,3 +400,25 @@ textarea.invalid {
     gap: 6px;
 }
 
+
+/* 语言开关（中 / EN / RU） */
+.lang-switch {
+    display: inline-flex;
+    margin-left: auto;
+    margin-right: 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 999px;
+    overflow: hidden;
+}
+.lang-switch button {
+    background: none;
+    border: none;
+    color: var(--fg-muted);
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    padding: 4px 11px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+}
+.lang-switch button:hover { color: var(--fg-primary); }
+.lang-switch button.active { background: var(--accent); color: #fff; }

@@ -16,15 +16,14 @@ const CMD_WHITELIST = [
     'service.rescan'
 ];
 
-// 输入槽位的中文名
-const SLOT_LABELS = {
-    first: '首帧',
-    last: '尾帧',
-    ref_image: '参考图',
-    ref_video: '参考视频',
-    ref_audio: '参考音频',
-    refine_video: '待增强视频'
-};
+// 输入槽位名（走 i18n）
+function slotLabel(slot) {
+    return window.I18N ? I18N.t('slot.' + slot) : slot;
+}
+
+function tr(key, vars) {
+    return window.I18N ? I18N.t(key, vars) : key;
+}
 
 let state = null;
 let pollTimer = null;
@@ -182,7 +181,7 @@ async function refreshState() {
         applyState(s);
     } catch (err) {
         console.error('State fetch failed:', err);
-        updateServiceStatus('error', '连接断开');
+        updateServiceStatus('error', tr('service.disconnected'));
     }
 }
 
@@ -214,7 +213,7 @@ function renderAll() {
 }
 
 function renderHeader() {
-    updateServiceStatus(state.ok ? 'ok' : 'error', state.ok ? '已连接' : '错误');
+    updateServiceStatus(state.ok ? 'ok' : 'error', state.ok ? tr('service.ok') : tr('service.error'));
     els.mockBadge.classList.toggle('hidden', !state.mock);
 }
 
@@ -235,7 +234,7 @@ function renderGPU() {
             let tempClass = 'temp-ok';
             if (temp >= 85) tempClass = 'temp-hot';
             else if (temp >= 70) tempClass = 'temp-warm';
-            tempHtml = `<span class="gpu-temp ${tempClass}" title="GPU 温度">${temp}\u00b0C</span>`;
+            tempHtml = `<span class="gpu-temp ${tempClass}" title="${escapeHtml(tr('gpu.temp_title'))}">${temp}\u00b0C</span>`;
         }
         return `
             <div class="gpu-card${isSelected ? ' selected' : ''}" data-gpu-index="${gpu.index}">
@@ -247,10 +246,10 @@ function renderGPU() {
                     <div class="gpu-mem-bar">
                         <div class="gpu-mem-fill ${memClass}" style="width: ${usedPct}%"></div>
                     </div>
-                    <span class="gpu-mem-text">可用 ${free} / ${total} MB</span>
+                    <span class="gpu-mem-text">${escapeHtml(tr('gpu.mem', { free, total }))}</span>
                 </div>
                 <div class="gpu-card-procs">
-                    <strong>占用进程：</strong> ${(gpu.busy_procs || []).join(', ') || '\u2014'}
+                    <strong>${escapeHtml(tr('gpu.busy'))}</strong> ${(gpu.busy_procs || []).join(', ') || '\u2014'}
                 </div>
             </div>
         `;
@@ -275,15 +274,15 @@ function renderModes() {
     els.inputSlots.innerHTML = slots.map(slot => {
         const filename = inputs[slot] || null;
         const display = filename ? escapeHtml(filename) : '';
-        const label = SLOT_LABELS[slot] || slot;
+        const label = slotLabel(slot);
         return `
             <div class="input-slot" data-slot="${slot}">
                 <label>${escapeHtml(label)}</label>
                 <div class="input-slot-row">
-                    <input type="text" value="${display}" readonly placeholder="未选择文件">
+                    <input type="text" value="${display}" readonly placeholder="${escapeHtml(tr('upload.none'))}">
                     <input type="file" class="file-input" accept="video/*,image/*" style="display:none">
-                    <button class="btn btn-secondary btn-sm" data-action="browse">浏览</button>
-                    <button class="btn btn-secondary btn-sm" data-action="clear">清除</button>
+                    <button class="btn btn-secondary btn-sm" data-action="browse">${escapeHtml(tr('common.browse'))}</button>
+                    <button class="btn btn-secondary btn-sm" data-action="clear">${escapeHtml(tr('common.clear'))}</button>
                 </div>
             </div>
         `;
@@ -311,11 +310,11 @@ function renderModes() {
                 if (data.ok && data.filename) {
                     doCmd('input.attach', { slot, filename: data.filename });
                 } else {
-                    alert('上传失败：' + (data.error || '未知错误'));
+                    alert(tr('upload.failed') + ': ' + (data.error || tr('upload.unknown_error')));
                 }
             } catch (err) {
                 console.error('Upload failed:', err);
-                alert('上传失败');
+                alert(tr('upload.failed'));
             }
             e.target.value = '';
         });
@@ -347,8 +346,9 @@ function renderPrompt() {
     els.promptSoundscape.value = (pendingTextareaValues.get('soundscape') ?? prompt.soundscape) || '';
     els.promptMusic.value = (pendingTextareaValues.get('music') ?? prompt.music) || '';
 
-    els.templateSelect.innerHTML = '<option value="">\u2014 选择模板 \u2014</option>' +
-        templates.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label_zh || t.label_ru || t.id)}</option>`).join('');
+    const labelOf = (o) => (window.I18N ? I18N.pickLabel(o) : (o.label_zh || o.label_ru || o.id));
+    els.templateSelect.innerHTML = `<option value="">${escapeHtml(tr('template.select'))}</option>` +
+        templates.map(tpl => `<option value="${escapeHtml(tpl.id)}">${escapeHtml(labelOf(tpl))}</option>`).join('');
 }
 
 function renderParams() {
@@ -379,14 +379,14 @@ function renderParams() {
     els.paramVram.max = capMb;
     els.paramVram.value = Math.min(s.vram_budget_mb ?? Math.min(6144, capMb), capMb);
     els.vramNumber.value = s.vram_budget_mb ? s.vram_budget_mb : '';
-    els.vramValue.textContent = s.vram_budget_mb ? `${s.vram_budget_mb} MB` : '自动';
-    els.vramMaxLabel.textContent = `（显存 ${capMb} MB，当前空闲 ${freeMb} MB）`;
+    els.vramValue.textContent = s.vram_budget_mb ? `${s.vram_budget_mb} MB` : tr('common.auto');
+    els.vramMaxLabel.textContent = tr('params.vram_label', { total: capMb, free: freeMb });
 
     els.paramRam.max = 65536;
     els.paramRam.value = s.ram_budget_mb ?? 2048;
     els.ramNumber.value = s.ram_budget_mb ? s.ram_budget_mb : '';
-    els.ramValue.textContent = s.ram_budget_mb ? `${s.ram_budget_mb} MB` : '自动';
-    els.ramMaxLabel.textContent = '（上限 65536 MB）';
+    els.ramValue.textContent = s.ram_budget_mb ? `${s.ram_budget_mb} MB` : tr('common.auto');
+    els.ramMaxLabel.textContent = tr('params.ram_label');
 
     els.loraFile.value = pendingTextareaValues.get('lora_file') ?? (s.lora?.file || '');
     els.loraStrength.value = s.lora?.strength ?? 0.8;
@@ -394,14 +394,15 @@ function renderParams() {
 
     const presets = state.presets || [];
     els.loraFilesDatalist.innerHTML = presets.map(p => `<option value="${escapeHtml(p.id)}">`).join('');
-    els.loraPreset.innerHTML = '<option value="">\u2014 预设 \u2014</option>' +
-        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label_zh || p.label_ru || p.id)}</option>`).join('');
+    const labelOf2 = (o) => (window.I18N ? I18N.pickLabel(o) : (o.label_zh || o.label_ru || o.id));
+    els.loraPreset.innerHTML = `<option value="">${escapeHtml(tr('params.lora_preset.ph'))}</option>` +
+        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(labelOf2(p))}</option>`).join('');
 
     els.paramRefineStrength.value = s.refine_strength ?? 0.45;
     els.paramOutName.value = pendingTextareaValues.get('out_name') ?? (s.out_name || '');
 
-    els.presetSelect.innerHTML = '<option value="">\u2014 选择预设 \u2014</option>' +
-        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.label_zh || p.label_ru || p.id)}</option>`).join('');
+    els.presetSelect.innerHTML = `<option value="">${escapeHtml(tr('params.presets.ph'))}</option>` +
+        (state.presets || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(labelOf2(p))}</option>`).join('');
 }
 
 function renderLaunch() {
@@ -422,7 +423,7 @@ function renderLaunch() {
 function renderQueue() {
     const queue = state.queue || [];
     if (queue.length === 0) {
-        els.queueCards.innerHTML = '<p style="color:var(--fg-muted);text-align:center;padding:20px">队列为空</p>';
+        els.queueCards.innerHTML = `<p style="color:var(--fg-muted);text-align:center;padding:20px">${escapeHtml(tr('queue.empty'))}</p>`;
         return;
     }
     els.queueCards.innerHTML = queue.map(job => renderJobCard(job)).join('');
@@ -434,13 +435,15 @@ function renderQueue() {
 
 function renderJobCard(job) {
     const stageLabels = {
-        loading: '加载中',
-        dit: 'DiT',
-        vae: 'VAE',
-        finishing: '收尾',
-        done: '完成',
-        cancelled: '已取消',
-        failed: '失败'
+        queued: tr('job.stage.queued'),
+        conditioning: tr('job.stage.conditioning'),
+        loading: tr('job.stage.loading'),
+        dit: tr('job.stage.dit'),
+        vae: tr('job.stage.vae'),
+        finishing: tr('job.stage.finishing'),
+        done: tr('job.stage.done'),
+        cancelled: tr('job.stage.cancelled'),
+        failed: tr('job.stage.failed')
     };
     const stage = job.stage || 'queued';
     const progress = (job.step && job.total) ? (job.step / job.total) * 100 : 0;
@@ -453,10 +456,10 @@ function renderJobCard(job) {
                 <span class="queue-card-status status-${job.status}">${escapeHtml(job.status)}</span>
             </div>
             <div class="queue-card-info">
-                <span><strong>模式：</strong> ${escapeHtml(job.mode)}</span>
-                <span><strong>阶段：</strong> ${stageLabels[stage] || stage} ${ditText}</span>
-                <span><strong>已用：</strong> ${formatTime(job.elapsed_s)}</span>
-                <span><strong>剩余：</strong> ${formatTime(job.eta_s)}</span>
+                <span><strong>${escapeHtml(tr('job.mode'))}</strong> ${escapeHtml(job.mode)}</span>
+                <span><strong>${escapeHtml(tr('job.stage'))}</strong> ${stageLabels[stage] || stage} ${ditText}</span>
+                <span><strong>${escapeHtml(tr('job.elapsed'))}</strong> ${formatTime(job.elapsed_s)}</span>
+                <span><strong>${escapeHtml(tr('job.eta'))}</strong> ${formatTime(job.eta_s)}</span>
             </div>
             ${job.status === 'running' && job.stage === 'dit' && progress > 0 ? `
                 <div class="queue-card-progress">
@@ -466,11 +469,11 @@ function renderJobCard(job) {
             ` : ''}
             <div class="queue-card-actions">
                 ${job.status === 'running' || job.status === 'queued' ? `
-                    <button class="btn btn-danger btn-sm" data-job-cancel="${escapeHtml(job.id)}">取消</button>
+                    <button class="btn btn-danger btn-sm" data-job-cancel="${escapeHtml(job.id)}">${escapeHtml(tr('common.cancel'))}</button>
                 ` : ''}
             </div>
             ${job.error ? `<div class="queue-card-error">${escapeHtml(job.error)}</div>` : ''}
-            ${job.advice ? `<div class="queue-card-advice">建议：${escapeHtml(job.advice)}</div>` : ''}
+            ${job.advice ? `<div class="queue-card-advice">${escapeHtml(tr('job.advice'))} ${escapeHtml(job.advice)}</div>` : ''}
         </div>
     `;
 }
@@ -478,7 +481,7 @@ function renderJobCard(job) {
 function renderGallery() {
     const gallery = state.gallery || [];
     if (gallery.length === 0) {
-        els.galleryGrid.innerHTML = '<p style="color:var(--fg-muted);text-align:center;padding:20px;grid-column:1/-1">画廊为空</p>';
+        els.galleryGrid.innerHTML = `<p style="color:var(--fg-muted);text-align:center;padding:20px;grid-column:1/-1">${escapeHtml(tr('gallery.empty'))}</p>`;
         return;
     }
     els.galleryGrid.innerHTML = gallery.map(item => `
@@ -494,7 +497,7 @@ function renderGallery() {
                 </span>
             </div>
             <div class="gallery-actions">
-                <button class="btn btn-danger btn-sm" data-gallery-delete="${escapeHtml(item.name)}">删除</button>
+                <button class="btn btn-danger btn-sm" data-gallery-delete="${escapeHtml(item.name)}">${escapeHtml(tr('common.delete'))}</button>
             </div>
         </div>
     `).join('');
@@ -553,9 +556,9 @@ function commitCanvas() {
     const h = parseInt(els.canvasH.value, 10);
     let msg = '', bad = '';
     if (isNaN(w) || w % 32 || w < 144 || w > 1920) {
-        msg = '画布宽度须在 144–1920 之间、且是 32 的倍数'; bad = 'w';
+        msg = tr('val.canvas_w'); bad = 'w';
     } else if (isNaN(h) || h % 32 || h < 144 || h > 1088) {
-        msg = '画布高度须在 144–1088 之间、且是 32 的倍数'; bad = 'h';
+        msg = tr('val.canvas_h'); bad = 'h';
     }
     els.canvasW.classList.toggle('invalid', bad === 'w');
     els.canvasH.classList.toggle('invalid', bad === 'h');
@@ -573,9 +576,9 @@ function commitCanvas() {
 
 // 单值输入：失焦或回车提交，超范围标红
 const SCALAR_LIMITS = {
-    frames: { min: 16, max: 256, label: '帧数' },
-    steps: { min: 1, max: 100, label: '步数' },
-    seed: { min: 0, max: 2147483647, label: '种子' },
+    frames: { min: 16, max: 256, labelKey: 'params.frames' },
+    steps: { min: 1, max: 100, labelKey: 'params.steps' },
+    seed: { min: 0, max: 2147483647, labelKey: 'params.seed' },
 };
 
 function bindNumberInput(input, key) {
@@ -584,7 +587,7 @@ function bindNumberInput(input, key) {
         const v = parseInt(input.value, 10);
         const bad = isNaN(v) || v < lim.min || v > lim.max;
         input.classList.toggle('invalid', bad);
-        setClientError(key, bad ? `${lim.label}须为 ${lim.min}–${lim.max} 之间的整数` : '');
+        setClientError(key, bad ? tr('val.range', { label: tr(lim.labelKey), min: lim.min, max: lim.max }) : '');
         if (!bad) doCmd('settings.set', { key, value: v });
     };
     input.addEventListener('change', commit);
@@ -599,7 +602,10 @@ bindNumberInput(els.paramSeed, 'seed');
 // 帧数：按钮组选常用档位，也可以直接在下面的输入框里填任意值
 function syncFramePresets(frames) {
     els.framePresets.forEach(btn => {
-        btn.classList.toggle('active', parseInt(btn.dataset.frames, 10) === frames);
+        const f = parseInt(btn.dataset.frames, 10);
+        const sec = btn.dataset.seconds ? parseInt(btn.dataset.seconds, 10) : Math.round(f / 24);
+        btn.textContent = tr('frames.preset', { frames: f, seconds: sec });
+        btn.classList.toggle('active', f === frames);
     });
     if (els.paramFrames) els.paramFrames.value = frames;
 }
@@ -640,7 +646,7 @@ function syncBudget(kind, value, commit) {
     number.value = val ? val : '';
     const sliderMax = parseInt(slider.max, 10) || val;
     slider.value = val > 0 ? Math.min(val, sliderMax) : 0;
-    label.textContent = val ? `${val} MB` : '自动';
+    label.textContent = val ? `${val} MB` : tr('common.auto');
     if (commit) {
         doCmd('settings.set', { key: isVram ? 'vram_budget_mb' : 'ram_budget_mb', value: val });
     }
@@ -731,6 +737,11 @@ function formatSize(bytes) {
 
 // 初始化
 async function init() {
+    if (window.I18N) {
+        I18N.init();
+        // 语言切换后整页重绘，动态生成的文案才会跟着变
+        window.__onLangChange = () => { if (state) renderAll(); };
+    }
     await refreshState();
     startPolling();
 }
