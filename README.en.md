@@ -1,10 +1,10 @@
 # h3-ncnn-vulkan-studio — web dashboard for H3 video generation
 
+**Other languages:** [简体中文](README.md) ・ [Русский](README.ru.md)
+
 A web control panel for [h3-ncnn-vulkan](https://github.com/nihui/h3-ncnn-vulkan).
 One dependency-free Python file plus a static frontend: it scans the GPUs, keeps a job
 queue and browses the result gallery.
-
-> Languages: [简体中文](README.md) · [English](README.en.md) · [Русский](README.ru.md)
 
 > A fork of [Z0ntiQ/h3-dashboard](https://github.com/Z0ntiQ/h3-dashboard) (interface brand
 > “H3 Studio”) with a **Simplified Chinese / English / Russian interface** and a set of
@@ -105,3 +105,9 @@ exposing it.
 
 MIT. The `h3-ncnn-vulkan` generator is a separate project by nihui and is not part of
 this repository.
+
+## Other languages
+
+- [简体中文 — README.md](README.md)
+- [Русский — README.ru.md](README.ru.md)
+

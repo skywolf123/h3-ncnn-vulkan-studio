@@ -1,10 +1,10 @@
 # h3-ncnn-vulkan-studio — веб-панель генерации видео H3
 
+**Другие языки:** [简体中文](README.md) ・ [English](README.en.md)
+
 Управляющая веб-панель над [h3-ncnn-vulkan](https://github.com/nihui/h3-ncnn-vulkan).
 Один Python-файл без зависимостей + статический фронтенд: сканирует GPU,
 ведёт очередь задач и галерею результатов.
-
-> Языки: [简体中文](README.md) · [English](README.en.md) · [Русский](README.ru.md)
 
 > Форк [Z0ntiQ/h3-dashboard](https://github.com/Z0ntiQ/h3-dashboard) с
 > **тремя языками интерфейса** и набором практических исправлений.
@@ -94,3 +94,9 @@ reference-readme.md   # README генератора h3-ncnn-vulkan (nihui)
 ## Лицензия
 
 MIT. Генератор `h3-ncnn-vulkan` — отдельный проект (nihui), в репозиторий не входит.
+
+## Другие языки
+
+- [简体中文 — README.md](README.md)
+- [English — README.en.md](README.en.md)
+
