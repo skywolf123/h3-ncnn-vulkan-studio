@@ -3,6 +3,8 @@
 [h3-ncnn-vulkan](https://github.com/nihui/h3-ncnn-vulkan) 的 Web 控制面板。
 无依赖的 Python 单文件后端 + 静态前端：扫描 GPU、维护任务队列、浏览结果画廊。
 
+> 语言：[简体中文](README.md) · [English](README.en.md) · [Русский](README.ru.md)
+
 > 本仓库是 [Z0ntiQ/h3-dashboard](https://github.com/Z0ntiQ/h3-dashboard) 的 fork（界面品牌 H3 Studio），
 > 在原版基础上做了**中 / 英 / 俄三语界面**和一批实用修复。
 

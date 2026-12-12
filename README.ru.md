@@ -4,6 +4,8 @@
 Один Python-файл без зависимостей + статический фронтенд: сканирует GPU,
 ведёт очередь задач и галерею результатов.
 
+> Языки: [简体中文](README.md) · [English](README.en.md) · [Русский](README.ru.md)
+
 > Форк [Z0ntiQ/h3-dashboard](https://github.com/Z0ntiQ/h3-dashboard) с
 > **тремя языками интерфейса** и набором практических исправлений.
 > Китайская версия README — в [README.md](README.md).
