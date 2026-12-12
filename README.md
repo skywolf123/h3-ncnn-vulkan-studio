@@ -94,9 +94,3 @@ reference-readme.md   # 生成器 h3-ncnn-vulkan（nihui）的 README 存档
 ## 许可
 
 MIT。生成器 `h3-ncnn-vulkan` 是 nihui 的独立项目，不在本仓库内。
-
-## 其他语言
-
-- [English — README.en.md](README.en.md)
-- [Русский — README.ru.md](README.ru.md)
-

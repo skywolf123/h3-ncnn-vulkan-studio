@@ -105,9 +105,3 @@ exposing it.
 
 MIT. The `h3-ncnn-vulkan` generator is a separate project by nihui and is not part of
 this repository.
-
-## Other languages
-
-- [简体中文 — README.md](README.md)
-- [Русский — README.ru.md](README.ru.md)
-

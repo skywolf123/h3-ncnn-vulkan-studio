@@ -94,9 +94,3 @@ reference-readme.md   # README генератора h3-ncnn-vulkan (nihui)
 ## Лицензия
 
 MIT. Генератор `h3-ncnn-vulkan` — отдельный проект (nihui), в репозиторий не входит.
-
-## Другие языки
-
-- [简体中文 — README.md](README.md)
-- [English — README.en.md](README.en.md)
-
